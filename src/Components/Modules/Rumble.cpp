@@ -415,7 +415,7 @@ namespace Components
         Controller::PlayHapticEffect(effect);
     }
 
-    if (!cg->nextSnap || cg->predictedPlayerState.clientNum == cg->localClientNum && cg->predictedPlayerState.pm_type != 5)
+    if (!cg->nextSnap || (cg->predictedPlayerState.clientNum == cg->localClientNum && cg->predictedPlayerState.pm_type != 5))
       CalcActiveRumbles(
         localClientNum,
         rumbleGlobArray[localClientNum].activeRumbles,
@@ -556,7 +556,7 @@ namespace Components
 
     [[maybe_unused]] auto graphBefore = graph;
 
-    strncpy(graph->graphName, rumbleFileName, 64);
+    Game::I_strncpyz(graph->graphName, rumbleFileName, sizeof(graph->graphName));
     auto data = Game::Com_LoadInfoString(path.data(), "rumble graph file", "RUMBLEGRAPHFILE", buff.data());
 
     assert(graph == graphBefore);
@@ -824,7 +824,7 @@ namespace Components
         continue;
       }
 
-      if (ar->sourceType == Game::RUMBLESOURCE_ENTITY && ar->source.pos)
+      if (ar->sourceType == Game::RUMBLESOURCE_ENTITY)
       {
         auto entity = Game::CG_GetEntity(localClientNum, ar->source.entityNum);
 

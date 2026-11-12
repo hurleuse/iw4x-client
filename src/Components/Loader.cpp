@@ -45,6 +45,7 @@
 #include "Modules/PlayerMovement.hpp"
 #include "Modules/PlayerName.hpp"
 #include "Modules/Playlist.hpp"
+#include "Modules/Profiler.hpp"
 #include "Modules/QuickPatch.hpp"
 #include "Modules/RawFiles.hpp"
 #include "Modules/RawMouse.hpp"
@@ -74,6 +75,7 @@
 #include "Modules/Vote.hpp"
 #include "Modules/Weapon.hpp"
 #include "Modules/Window.hpp"
+#include "Modules/WineD3D.hpp"
 #include "Modules/Sound.hpp"
 
 #include "Modules/BotLib/lPrecomp.hpp"
@@ -160,6 +162,7 @@ namespace Components
     Register(new PlayerMovement());
     Register(new PlayerName());
     Register(new Playlist());
+    Register(new Profiler());
     Register(new QuickPatch());
     Register(new RawFiles());
     Register(new RawMouse());
@@ -190,6 +193,7 @@ namespace Components
     Register(new Vote());
     Register(new Weapon());
     Register(new Window());
+    Register(new WineD3D());
     Register(new Zones());
 
     Register(new GSC::GSC());

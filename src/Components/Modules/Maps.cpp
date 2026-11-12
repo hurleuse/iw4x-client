@@ -228,6 +228,9 @@ namespace Components
       case Game::XAssetType::ASSET_TYPE_FXWORLD:
         *restrict = true;
         return;
+
+      default:
+        break;
       }
     }
 
@@ -563,7 +566,7 @@ namespace Components
     //
     const auto connecting = Maps_RotateConnectionState < Game::CA_ACTIVE;
 
-    if (connecting || !Maps::CheckMapInstalled(mapname, false, true) || hash && hash != Maps::GetUsermapHash(mapname))
+    if (connecting || !Maps::CheckMapInstalled(mapname, false, true) || (hash && hash != Maps::GetUsermapHash(mapname)))
     {
       // Reconnecting forces the client to download the new map
       Command::Execute("disconnect", false);

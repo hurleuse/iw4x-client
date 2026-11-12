@@ -90,10 +90,10 @@ namespace Game
   typedef int(*CL_GetSnapshot_t)(int localClientNum, int snapshotNumber, Game::snapshot_s* snapshot);
   extern CL_GetSnapshot_t CL_GetSnapshot;
 
-  typedef void(*Cmd_AddCommand_t)(const char* cmdName, void(*function), cmd_function_s* allocedCmd, int isKey);
+  typedef void(*Cmd_AddCommand_t)(const char* cmdName, void(*function)(), cmd_function_s* allocedCmd, int isKey);
   extern Cmd_AddCommand_t Cmd_AddCommand;
 
-  typedef void(*Cmd_AddServerCommand_t)(const char* name, void(*callback), cmd_function_s* data);
+  typedef void(*Cmd_AddServerCommand_t)(const char* name, void(*callback)(), cmd_function_s* data);
   extern Cmd_AddServerCommand_t Cmd_AddServerCommand;
 
   typedef void(*Cmd_ExecuteSingleCommand_t)(int localClientNum, int controllerIndex, const char* cmd);
@@ -674,7 +674,15 @@ namespace Game
   typedef const char*(*StringTable_GetColumnValueForRow_t)(const StringTable*, int row, int column);
   extern StringTable_GetColumnValueForRow_t StringTable_GetColumnValueForRow;
 
+  // The game's longjmp() never returns. GCC can carry this through the
+  // function pointer type, which it needs to see that our noreturn stub
+  // (Exception::LongJmp_Internal_Stub()) doesn't return either.
+  //
+#ifdef __GNUC__
+  typedef void(*longjmp_internal_t)(jmp_buf env, int status) __attribute__((noreturn));
+#else
   typedef void(*longjmp_internal_t)(jmp_buf env, int status);
+#endif
   extern longjmp_internal_t longjmp_internal;
 
   constexpr std::size_t STATIC_MAX_LOCAL_CLIENTS = 1;

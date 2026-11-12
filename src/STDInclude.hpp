@@ -22,9 +22,11 @@
 #include <dbghelp.h>
 
 #include <algorithm>
+#include <bit>
 #include <cctype>
 #include <chrono>
 #include <cinttypes>
+#include <csetjmp>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -48,33 +50,25 @@
 #include <unordered_set>
 
 #include <d3dx9tex.h>
-#pragma comment(lib, "D3dx9.lib")
 
 // XInput types only: the controller subsystem resolves the runtime's entry points
 // by name at load time (see Controller/Transport/XInputModule.hpp), so the import
 // library is deliberately not linked. A missing XInput runtime then degrades to
 // "no XInput" rather than stopping the process from loading.
-#include <XInput.h>
+#include <xinput.h>
 
 #include <dwmapi.h>
-#pragma comment (lib, "dwmapi.lib")
-
 #include <iphlpapi.h>
-#pragma comment (lib, "iphlpapi.lib")
-
-#include <SetupAPI.h>
-#pragma comment(lib, "Setupapi.lib")
-
+#include <setupapi.h>
 #include <hidsdi.h>
-#pragma comment(lib, "Hid.lib")
-
-#include <CommCtrl.h>
-#pragma comment(lib, "Comctl32.lib")
+#include <commctrl.h>
 
 // Ignore the warnings
+#ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable: 4100)
 #pragma warning(disable: 26812)
+#endif
 
 // Enable additional literals
 using namespace std::literals;
@@ -106,8 +100,11 @@ using namespace std::literals;
 #include <gsl/gsl>
 #include <json.hpp>
 #include <tomcrypt.h>
+#include <tracy/Tracy.hpp>
 
+#ifdef _MSC_VER
 #pragma warning(pop)
+#endif
 
 #include "Utils/Memory.hpp" // Breaks order on purpose
 
@@ -139,19 +136,6 @@ using namespace std::literals;
 #include "Utils/Stream.hpp" // Breaks order on purpose
 
 #include "Components/Loader.hpp"
-
-// Libraries
-#pragma comment(lib, "Winmm.lib")
-#pragma comment(lib, "Crypt32.lib")
-#pragma comment(lib, "Ws2_32.lib")
-#pragma comment(lib, "d3d9.lib")
-#pragma comment(lib, "Wininet.lib")
-#pragma comment(lib, "shlwapi.lib")
-#pragma comment(lib, "Urlmon.lib")
-#pragma comment(lib, "Advapi32.lib")
-#pragma comment(lib, "rpcrt4.lib")
-#pragma comment(lib, "dbghelp.lib")
-#pragma comment(lib, "ntdll.lib")
 
 #endif
 

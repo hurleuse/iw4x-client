@@ -45,7 +45,7 @@ namespace Assets
 
     if (asset->boneNames)
     {
-      for (char i = 0; i < asset->numBones; ++i)
+      for (int i = 0; i < asset->numBones; ++i)
       {
         builder->addScriptString(asset->boneNames[i]);
       }
@@ -105,7 +105,7 @@ namespace Assets
       unsigned short* destBoneNames = buffer->dest<unsigned short>();
       buffer->saveArray(asset->boneNames, asset->numBones);
 
-      for (char i = 0; i < asset->numBones; ++i)
+      for (int i = 0; i < asset->numBones; ++i)
       {
         builder->mapScriptString(destBoneNames[i]);
       }
@@ -657,7 +657,7 @@ namespace Assets
               {
                 index++;
 
-                if (index < 0 || index >= model->numBones)
+                if (index >= model->numBones)
                 {
                   Components::Logger::Print("Unexpected 'bone index' {} out of {} bones while working vertex list of: xmodel {} lod {} xmodelsurf {} surf #{}\n", index, model->numBones, model->name, lodIndex, lod->modelSurfs->name, surfIndex);
                   assert(false);
@@ -775,7 +775,7 @@ namespace Assets
 
               if (index == origin)
               {
-                if (index < 0 || index >= model->numBones)
+                if (index >= model->numBones)
                 {
                   assert(false);
                 }

@@ -1,3 +1,5 @@
+#include <intrin.h>
+
 #include <Utils/Compression.hpp>
 
 #include "ZoneBuilder.hpp"
@@ -34,12 +36,12 @@ namespace Components
     // Side note: if you need a fastfile larger than 100MB, you're doing it wrong-
     // Well, decompressed maps can get way larger than 100MB, so let's increase that.
     buffer(0xC800000),
+    iw4ofApi(getIW4OfApiParams()),
     zoneName(name),
     destination(destination),
     dataMap("zone_source/" + sourceName + ".csv"),
-    branding{ nullptr },
-    assetDepth(0),
-    iw4ofApi(getIW4OfApiParams())
+    branding{},
+    assetDepth(0)
   {
 
   }
@@ -471,7 +473,7 @@ namespace Components
   void ZoneBuilder::Zone::saveData()
   {
     // Add header
-    Game::ZoneHeader zoneHeader = { 0 };
+    Game::ZoneHeader zoneHeader{};
     zoneHeader.assetList.assetCount = this->loadedAssets.size();
     Utils::Stream::ClearPointer(&zoneHeader.assetList.assets);
 
@@ -577,7 +579,7 @@ namespace Components
       return this->pointerMap[pointer];
     }
 
-    return NULL;
+    return 0;
   }
 
   void ZoneBuilder::Zone::storePointer(const void* pointer)
@@ -1184,10 +1186,10 @@ namespace Components
       };
 
       std::unordered_map<Game::XAssetType, int> typePriority{};
-      for (auto i = 0; i < ARRAYSIZE(typeOrder); i++)
+      for (std::size_t i = 0; i < ARRAYSIZE(typeOrder); i++)
       {
         const auto type = typeOrder[i];
-        typePriority.emplace(type, 1 + ARRAYSIZE(typeOrder) - i);
+        typePriority.emplace(type, static_cast<int>(1 + ARRAYSIZE(typeOrder) - i));
       }
 
       enum AssetCategory
@@ -1327,6 +1329,9 @@ namespace Components
             break;
           case AssetCategory::DISAPPEARED:
             csv << "\n### The following assets disappeared while dumping but are mentioned in the zone:\n";
+            break;
+          case AssetCategory::COUNT:
+            AssertUnreachable;
             break;
         }
 

@@ -8,14 +8,9 @@ extern "C"
   void Maps_SetConnectedStub();
   void Maps_RequestStatsStub();
   void Maps_RotateCheckStub();
-  void Maps_SpawnServerStub();
-  void Maps_LoadMapLoadscreenStub();
-  void Maps_HideModelStub();
 
   Game::G_GlassData* Maps_GetWorldData();
   int Maps_TriggerReconnectForMap(Game::msg_t* msg, const char* mapname);
-  void Maps_PrepareUsermap(const char* mapname);
-  void Maps_HideModel();
 }
 
 namespace Components
@@ -34,11 +29,11 @@ namespace Components
         Maps::ForceRefreshArenas();
       }
 
-      ~UserMapContainer()
-      {
-        this->freeIwd();
-        this->clear();
-      }
+      // Note that there is no destructor that frees the iwd. Our user map is
+      // static and so is destroyed after IW4's C runtime has shut down, when
+      // we can no longer call IW4. So call freeIwd() and clear() explicitly
+      // when unloading a map.
+      //
 
       unsigned int getHash() { return this->hash; }
       std::string getName() { return this->mapname; }
@@ -98,8 +93,6 @@ namespace Components
   private:
     friend Game::G_GlassData* (::Maps_GetWorldData)();
     friend int (::Maps_TriggerReconnectForMap)(Game::msg_t* msg, const char* mapname);
-    friend void (::Maps_PrepareUsermap)(const char* mapname);
-    friend void (::Maps_HideModel)();
 
     class DLC
     {
@@ -147,6 +140,27 @@ namespace Components
 
     static void PrepareUsermap(const char* mapname);
 
+    static void (*SV_SpawnServer_Original)(const char* server, int mapIsPreloaded, int savegame, int devmap, int migrate);
+    static void SV_SpawnServer_Hk(const char* server, int mapIsPreloaded, int savegame, int devmap, int migrate);
+    static void LoadMapLoadscreenStub(Game::XZoneInfo* zoneInfo, unsigned int zoneCount, int sync);
+    static void SV_SpawnServer_SetCheats();
+
+    // gsc: map (<map>[, <savepersist>])
+    //
+    // Queue the map command for the map, the same as x86. This is x86's
+    // builtin, which x64 compiles out along with the command (see the
+    // constructor).
+    //
+    static void
+    GScr_Map ();
+
+    // Return Game::SV_MapExists() as an int. This replaces x64's
+    // SV_MapExists(), which doesn't know about the user maps (see
+    // Game::SV_MapExists()).
+    //
+    static int
+    SV_MapExists_Hk (const char* map);
+
     static int TriggerReconnectForMap(Game::msg_t* msg, const char* mapname);
     static void DownloadsComplete(int localClientNum);
     static void StartMatch(void* party, int localControllerIndex);
@@ -155,8 +169,9 @@ namespace Components
     static const char* LoadArenaFileStub(const char* name, char* buffer, int size);
 
     static void HideModel();
+    static void HideModelStub(void* viewInfo);
 
-    static void G_SpawnTurretHook(Game::gentity_s* ent, int unk, int unk2);
+    static void G_SpawnTurretHook(Game::gentity_s* ent, const char* weaponName, int unk);
     static bool SV_SetTriggerModelHook(Game::gentity_s* ent);
     static unsigned short CM_TriggerModelBounds_Hk(unsigned int brushModelPointer, Game::Bounds* bounds);
 

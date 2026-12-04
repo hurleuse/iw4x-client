@@ -1,34 +1,35 @@
-.686
-.model flat, C
 option casemap:none
 
-EXTERN Dedicated_PostInitialization:PROC
 EXTERN Dedicated_Com_ClampMsec:PROC
+
+.data
+
+Dedicated_Com_ClampMsec_Return DQ 1401F4082h
 
 .code
 
-Dedicated_PostInitializationStub PROC
-  pushad
-  call    Dedicated_PostInitialization
-  popad
+Dedicated_Com_ClampMsec_Stub PROC FRAME
+  push        qword ptr [Dedicated_Com_ClampMsec_Return]
+  push        rax
+ .pushreg     rax
+  push        rcx
+ .pushreg     rcx
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  mov     eax, 43D140h
-  jmp     eax
-Dedicated_PostInitializationStub ENDP
+  call        Dedicated_Com_ClampMsec
 
-Dedicated_Com_ClampMsec_Stub PROC
-  pushad
+  add         rsp, 28h
+  pop         rcx
+  pop         rax
+  lea         rsp, [rsp+8]
 
-  push    ecx
-  call    Dedicated_Com_ClampMsec
-  add     esp, 4h
+  mov         rdx, 141BD7958h
+  mov         [rdx], eax
 
-  popad
-
-  mov     edx, dword ptr ds:[1AD7934h]
-
-  push    47DDB8h
-  ret
+  mov         rdx, 1401F4082h
+  jmp         rdx
 Dedicated_Com_ClampMsec_Stub ENDP
 
 END

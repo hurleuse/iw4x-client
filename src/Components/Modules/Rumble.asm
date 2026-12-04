@@ -1,103 +1,56 @@
-.686
-.model flat, C
-option casemap:none
-
-EXTERN Rumble_CG_FireWeapon_Rumble:PROC
 EXTERN Rumble_PlayNoteMappedRumbleAliases:PROC
-EXTERN Rumble_CG_EntityEvents_Hk:PROC
 EXTERN Rumble_MeleeRumble_Hook:PROC
+
+.data
+
+Rumble_PlayNoteMappedSoundAliases_Return DQ 1400C7BD0h
+Rumble_MeleeRumble_Return                DQ 1401894C6h
 
 .code
 
-Rumble_CG_FireWeapon_FireSoundHk PROC
-  pushad
+Rumble_PlayNoteMappedSoundAliases_Stub PROC FRAME
+  push        qword ptr [Rumble_PlayNoteMappedSoundAliases_Return]
+  push        rax
+ .pushreg     rax
+  push        rcx
+ .pushreg     rcx
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  push    ebx
-  push    dword ptr [esp+34h]
-  push    esi
-  push    dword ptr [esp+30h]
+  mov         r8,  rdi
+  mov         rdx, rcx
+  mov         ecx, ebp
+  call        Rumble_PlayNoteMappedRumbleAliases
 
-  call    Rumble_CG_FireWeapon_Rumble
+  add         rsp, 28h
+  pop         rcx
+  pop         rax
+  lea         rsp, [rsp+8]
 
-  add     esp, 4h*4
+  mov         rax, [rdi+30h]
+  cmp         word ptr [rax], 0
 
-  popad
-
-  sub     esp, 10h
-  push    ebp
-  mov     ebp, [esp+24h]
-
-  push    59D7D8h
-  ret
-Rumble_CG_FireWeapon_FireSoundHk ENDP
-
-Rumble_PlayNoteMappedSoundAliases_Stub PROC
-  pushad
-  push    edi
-  push    ecx
-  push    edx
-
-  call    Rumble_PlayNoteMappedRumbleAliases
-
-  pop     edx
-  pop     ecx
-  pop     edi
-  popad
-
-  mov     eax, [edi+18h]
-  cmp     word ptr [eax], 0
-
-  push    59C447h
-  ret
+  mov         rdx, 1400C7BD0h
+  jmp         rdx
 Rumble_PlayNoteMappedSoundAliases_Stub ENDP
 
-Rumble_CG_EntityEvents_Stub PROC
-  push    eax
-  pushad
+Rumble_MeleeRumble_Stub PROC FRAME
+  push        qword ptr [Rumble_MeleeRumble_Return]
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  push    ebx
-  push    dword ptr [esp+0A8h+20h+4h]
+  mov         rdx, r15
+  mov         rcx, rbx
+  call        Rumble_MeleeRumble_Hook
 
-  call    Rumble_CG_EntityEvents_Hk
+  add         rsp, 30h
 
-  add     esp, 8
-  mov     [esp+20h], eax
+  cmp         qword ptr [rbx+158h], 0
 
-  popad
-  pop     eax
-
-  test    al, al
-  jz      processCgEvents
-
-  push    4DED0Ah
-  ret
-
-processCgEvents:
-  mov     edx, dword ptr ds:[9F5CE4h]
-
-  push    4DCF8Ah
-  ret
-Rumble_CG_EntityEvents_Stub ENDP
-
-Rumble_MeleeRumble_Stub PROC
-  pushad
-
-  push    ebx
-  push    esi
-  call    Rumble_MeleeRumble_Hook
-  add     esp, 8
-
-  popad
-
-  cmp     dword ptr [esi+158h], 0
-  je      goBack
-
-  push    05FCD7Dh
-  ret
-
-goBack:
-  push    5FCDA0h
-  ret
+  mov         rax, 1401894C6h
+  jmp         rax
 Rumble_MeleeRumble_Stub ENDP
 
 END

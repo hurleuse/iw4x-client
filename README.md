@@ -24,25 +24,21 @@ To use the `iw4x.dll`, you must have a valid Modern Warfare 2 installation with 
 
 ### Cross-compiling with MinGW-w64
 
-On Linux, we can cross-compile IW4x using MinGW-w64. This requires a native Premake 5.0.0-beta8 or later, GNU Make 4.3 or later, UASM, and a 32-bit MinGW-w64 GCC toolchain with POSIX threads and C++20 `<format>` support. The latter should provide `i686-w64-mingw32-g++` and `i686-w64-mingw32-windres`.
+On Linux, we can cross-compile IW4x using MinGW-w64. This requires GNU Make 4.3 or later and a 64-bit MinGW-w64 GCC toolchain with POSIX threads and C++20 `<format>` support. The latter should provide `x86_64-w64-mingw32-g++` and `x86_64-w64-mingw32-windres`.
 
 We can then build IW4x as follows:
 
 ```sh
 git submodule update --init
-premake5 --mingw gmake
-make -C build/mingw -j"$(nproc)" config=release_win32
+tools/linux/premake5 --mingw gmake
+make -C build/mingw -j"$(nproc)" config=release_x64
 ```
 
-For a Debug build, use `config=debug_win32`. The resulting DLL and Sentry helpers can be found under `build/mingw/bin/Win32/Release/` (or `Debug/`).
+For a Debug build, use `config=debug_x64`. The resulting DLL and Sentry helpers can be found under `build/mingw/bin/x64/Release/` (or `Debug/`).
 
-Note that we need a native `protoc` 3.20.3 to match the bundled Protobuf runtime. If this version is not available on the host, we can build it from the bundled sources:
+Premake 5.0.0, `protoc` 3.20.3, and UASM 2.60 are bundled in `tools/linux/`. They require an x86_64 host with glibc 2.34 or later, and Premake also requires `libuuid`. On other hosts, install Premake 5.0.0 or later, `protoc` 3.20.3, and UASM. Note that the `protoc` version has to match the bundled Protobuf runtime. To use a different `protoc` or UASM, pass its path to make with `PROTOC=` or `UASM=`.
 
-```sh
-cmake -S deps/protobuf/cmake -B build/host-protobuf -Dprotobuf_BUILD_TESTS=OFF
-cmake --build build/host-protobuf --target protoc --parallel
-make -C build/mingw -j"$(nproc)" config=release_win32 PROTOC="$PWD/build/host-protobuf/protoc"
-```
+UASM is distributed under the [Sybase Open Watcom Public License](LEGAL), and using it constitutes acceptance of this license. If you do not accept all of its terms, do not use the bundled UASM. Its source code is available under the same license from the [UASM repository](https://github.com/Terraspace/UASM/tree/v2.60).
 
 <details>
 <summary>Development Setup</summary>
@@ -79,7 +75,7 @@ make -C build/mingw -j"$(nproc)" config=release_win32 PROTOC="$PWD/build/host-pr
 | `--disable-binary-check`    | Don't verify that the game executable is the supported one. |
 | `--sentry-dsn=URL`          | Submit crash reports to this Sentry DSN. Crash reporting is compiled out when it is not given. |
 | `--profile`                 | Build with Tracy (see [Profiling](#profiling)). |
-| `--no-buildinfo`            | Don't regenerate the build information (`version.h`) before each build. `generate-linux.sh` passes it since the build can't run git under Wine. |
+| `--no-buildinfo`            | Don't regenerate the build information (`version.hpp`) before each build. `generate-linux.sh` passes it since the build can't run git under Wine. |
 
 ## Command line arguments
 
@@ -160,8 +156,8 @@ sh generate-linux.sh --profile release
 With the MinGW-w64 build from above, the option goes to premake:
 
 ```sh
-premake5 --mingw --profile gmake
-make -C build/mingw -j"$(nproc)" config=release_win32
+tools/linux/premake5 --mingw --profile gmake
+make -C build/mingw -j"$(nproc)" config=release_x64
 ```
 
 Note that make doesn't notice changed compiler flags, so remove

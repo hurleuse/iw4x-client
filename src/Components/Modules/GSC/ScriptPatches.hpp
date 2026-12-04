@@ -4,7 +4,11 @@ extern "C"
 {
   void ScriptPatches_RemoveRefToObject_Stub();
 
-  void ScriptPatches_RemoveRefToObject_Bad(unsigned int id, unsigned int caller);
+  void ScriptPatches_RemoveRefToObject_Bad(unsigned int id, uintptr_t caller);
+
+  void ScriptPatches_MT_AllocIndex_Stub();
+
+  bool ScriptPatches_MT_AllocIndex_Failed(int size);
 }
 
 namespace Components::GSC
@@ -15,7 +19,8 @@ namespace Components::GSC
     ScriptPatches();
 
   private:
-    friend void (::ScriptPatches_RemoveRefToObject_Bad)(unsigned int id, unsigned int caller);
+    friend void (::ScriptPatches_RemoveRefToObject_Bad)(unsigned int id, uintptr_t caller);
+    friend bool (::ScriptPatches_MT_AllocIndex_Failed)(int size);
 
     static Game::game_hudelem_s* HECmd_GetHudElem(Game::scr_entref_t entref);
 
@@ -26,6 +31,8 @@ namespace Components::GSC
 
     static unsigned int VM_ArchiveStack_Hk ();
 
-    static void RemoveRefToObject_Bad (unsigned int id, unsigned int caller);
+    static void RemoveRefToObject_Bad (unsigned int id, uintptr_t caller);
+
+    static bool MT_AllocIndex_Failed (int size);
   };
 }

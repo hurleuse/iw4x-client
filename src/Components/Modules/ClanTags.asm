@@ -1,64 +1,69 @@
-.686
-.model flat, C
 option casemap:none
 
 EXTERN ClanTags_ClientUserinfoChanged:PROC
 EXTERN ClanTags_GetClanTagWithName:PROC
-EXTERN ClanTags_PlayerCards_SetCachedPlayerData:PROC
+
+.data
+
+ClanTags_DrawPlayerNameOnScoreboardReturn DQ 1400E3DC1h
 
 .code
 
-ClanTags_ClientUserinfoChanged_Stub PROC
-  pushad
+ClanTags_ClientUserinfoChanged_Stub PROC FRAME
+  push        rcx
+ .pushreg     rcx
+  push        rdx
+ .pushreg     rdx
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  push    dword ptr [esp+20h+824h]
-  push    ecx
-  call    ClanTags_ClientUserinfoChanged
-  add     esp, 8h
+  mov         edx, ebx
+  call        ClanTags_ClientUserinfoChanged
 
-  popad
+  add         rsp, 28h
+  pop         rdx
+  pop         rcx
 
-  push    445334h
-  push    47C820h
-  ret
+  mov         rax, 14028AF50h
+  jmp         rax
 ClanTags_ClientUserinfoChanged_Stub ENDP
 
-ClanTags_DrawPlayerNameOnScoreboard PROC
-  push    eax
-  pushad
+ClanTags_ClientConnectUserinfo_Stub PROC FRAME
+  push        rcx
+ .pushreg     rcx
+  push        rdx
+ .pushreg     rdx
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  push    edi
-  push    dword ptr [ebp]
+  mov         edx, r12d
+  call        ClanTags_ClientUserinfoChanged
 
-  call    ClanTags_GetClanTagWithName
-  add     esp, 8h
+  add         rsp, 28h
+  pop         rdx
+  pop         rcx
 
-  mov     [esp+20h], eax
+  mov         rax, 14028AF50h
+  jmp         rax
+ClanTags_ClientConnectUserinfo_Stub ENDP
 
-  popad
-  pop     edi
+ClanTags_DrawPlayerNameOnScoreboard PROC FRAME
+  push        qword ptr [ClanTags_DrawPlayerNameOnScoreboardReturn]
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  push    591247h
-  push    5909E0h
-  ret
+  mov         ecx, [r15]
+  lea         rdx, [rbx+0Ch]
+  call        ClanTags_GetClanTagWithName
+
+  add         rsp, 30h
+
+  mov         rdx, rax
+  mov         rax, 1400E3DC1h
+  jmp         rax
 ClanTags_DrawPlayerNameOnScoreboard ENDP
-
-ClanTags_PlayerCards_SetCachedPlayerData_Stub PROC
-  call    dword ptr [gameI_strncpyz]
-  add     esp, 0Ch
-
-  mov     byte ptr [esi+3Ch], 0h
-
-  push    dword ptr [esp+0Ch]
-  push    esi
-  call    ClanTags_PlayerCards_SetCachedPlayerData
-  add     esp, 8h
-
-  pop     esi
-  ret
-
-gameI_strncpyz:
-  dd      4D6F80h
-ClanTags_PlayerCards_SetCachedPlayerData_Stub ENDP
 
 END

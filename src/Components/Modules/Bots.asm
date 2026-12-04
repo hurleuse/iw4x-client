@@ -1,38 +1,40 @@
-.686
-.model flat, C
 option casemap:none
 
 EXTERN Bots_BotAiAction:PROC
-EXTERN Bots_G_SelectWeaponIndex:PROC
+
+.data
+
+Bots_SV_BotUserMoveReturn DQ 14023BC46h
 
 .code
 
-Bots_SV_BotUserMove_Hk PROC
-  pushad
+Bots_SV_BotUserMoveStub PROC FRAME
+  push        qword ptr [Bots_SV_BotUserMoveReturn]
+  push        rcx
+ .pushreg     rcx
+  sub         rsp, 20h
+ .allocstack  20h
+ .endprolog
 
-  push    edi
-  call    Bots_BotAiAction
-  add     esp, 4
+  lea         rcx, [rsi-212B8h]
+  call        Bots_BotAiAction
 
-  popad
-  ret
-Bots_SV_BotUserMove_Hk ENDP
+  add         rsp, 20h
+  pop         rcx
+  lea         rsp, [rsp+8]
 
-Bots_G_SelectWeaponIndex_Hk PROC
-  pushad
+  test        al, al
+  jnz         handled
 
-  push    dword ptr [esp+20h+8h]
-  push    dword ptr [esp+20h+8h]
-  call    Bots_G_SelectWeaponIndex
-  add     esp, 8h
+  xor         eax,  eax
+  xorps       xmm0, xmm0
 
-  popad
+  mov         rdx, 14023BC46h
+  jmp         rdx
 
-  mov     eax, [esp+8h]
-  push    eax
-
-  push    441B85h
-  ret
-Bots_G_SelectWeaponIndex_Hk ENDP
+handled:
+  mov         rax, 14023BE5Dh
+  jmp         rax
+Bots_SV_BotUserMoveStub ENDP
 
 END

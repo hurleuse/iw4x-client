@@ -1,56 +1,43 @@
-.686
-.model flat, C
-option casemap:none
-
 EXTERN Threading_SVFrameWaitFunc:PROC
 EXTERN Threading_ComFrameWait:PROC
 
+.data
+
+Threading_SVFrameWaitReturn DQ 14023AA9Bh
+Threading_ComFrameWaitReturn DQ 1401F4082h
+
 .code
 
-Threading_FrameEpilogueStub PROC
-  pop     edi
-  pop     esi
-  pop     ebx
-  mov     esp, ebp
-  pop     ebp
-  ret
-Threading_FrameEpilogueStub ENDP
+Threading_SVFrameWaitStub PROC FRAME
+  push        qword ptr [Threading_SVFrameWaitReturn]
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-Threading_PacketEventStub PROC
-  mov     eax, 49F0B0h
-  call    eax
+  call        Threading_SVFrameWaitFunc
+  add         rsp, 30h
 
-  mov     eax, 458160h
-  jmp     eax
-Threading_PacketEventStub ENDP
+  mov         rax, 141BD7948h
+  mov         rax, [rax]
 
-Threading_SVFrameWaitStub PROC
-  pushad
-  call    Threading_SVFrameWaitFunc
-  popad
-
-  push    4CD420h
-  ret
+  mov         rcx, 14023AA9Bh
+  jmp         rcx
 Threading_SVFrameWaitStub ENDP
 
-Threading_ComFrameWaitStub PROC
-  push    ecx
-  pushad
+Threading_ComFrameWaitStub PROC FRAME
+  push        qword ptr [Threading_ComFrameWaitReturn]
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  push    edi
-  call    Threading_ComFrameWait
-  add     esp, 4
+  mov         ecx, ebx
+  call        Threading_ComFrameWait
+  add         rsp, 30h
 
-  mov     [esp+20h], eax
-  popad
-  pop     eax
-  mov     ecx, eax
+  mov         ecx, eax
 
-  mov     edx, dword ptr ds:[1AD7934h]
-  cmp     byte ptr [edx+10h], 0
-
-  push    47DDC1h
-  ret
+  mov         rax, 1401F4082h
+  jmp         rax
 Threading_ComFrameWaitStub ENDP
 
 END

@@ -1,51 +1,35 @@
-.686
-.model flat, C
 option casemap:none
 
 EXTERN Network_CL_HandleCommand:PROC
 
-WSAENETRESET equ 2744h
+.data
+
+Network_CL_HandleCommandReturn DQ 1400F9E13h
 
 .code
 
-Network_PacketErrorCheck PROC
-  cmp     eax, 2746h
-  jz      returnIgnore
+Network_CL_HandleCommandStub PROC FRAME
+  push        qword ptr [Network_CL_HandleCommandReturn]
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  cmp     eax, WSAENETRESET
-  jz      returnIgnore
+  mov         rcx, rdi
+  mov         rdx, rsi
+  mov         r8,  r12
+  call        Network_CL_HandleCommand
+  add         rsp, 30h
 
-  push    465325h
-  ret
+  test        al, al
+  jz          unhandled
 
-returnIgnore:
-  push    4654C6h
-  ret
-Network_PacketErrorCheck ENDP
-
-Network_CL_HandleCommandStub PROC
-  lea     eax, [esp+0C54h]
-
-  pushad
-
-  push    ebp
-  push    edi
-  push    eax
-  call    Network_CL_HandleCommand
-  add     esp, 0Ch
-
-  test    al, al
-
-  popad
-
-  jz      unhandled
-
-  push    5A9E0Eh
-  ret
+  mov         rax, 1400F96F3h
+  jmp         rax
 
 unhandled:
-  push    5AA719h
-  ret
+  mov         rdx, 140377D00h
+  mov         rax, 1400F9E13h
+  jmp         rax
 Network_CL_HandleCommandStub ENDP
 
 END

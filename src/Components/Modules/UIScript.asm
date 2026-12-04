@@ -1,33 +1,34 @@
-.686
-.model flat, C
 option casemap:none
 
 EXTERN UIScript_RunMenuScript:PROC
 
+.data
+
+UIScript_RunMenuScriptReturn DQ 140270565h
+
 .code
 
-UIScript_RunMenuScriptStub PROC
-  mov     eax, esp
-  add     eax, 8h
-  mov     edx, eax
-  mov     eax, [esp+0C10h]
+UIScript_RunMenuScriptStub PROC FRAME
+  push        qword ptr [UIScript_RunMenuScriptReturn]
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  push    eax
-  push    edx
-  call    UIScript_RunMenuScript
-  add     esp, 8h
+  lea         rcx, [rbp+30h]
+  mov         rdx, rbx
+  call        UIScript_RunMenuScript
+  add         rsp, 30h
 
-  test    al, al
-  jz      continue
+  test        al, al
+  jz          continue
 
-  pop     edi
-  pop     esi
-  add     esp, 0C00h
-  ret
+  mov         rax, 140270565h
+  jmp         rax
 
 continue:
-  mov     eax, 45ED00h
-  jmp     eax
+  mov         [rsp+0D60h], rsi
+  mov         rax, 1402703EFh
+  jmp         rax
 UIScript_RunMenuScriptStub ENDP
 
 END

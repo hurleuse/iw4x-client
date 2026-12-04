@@ -4,6 +4,7 @@
 #include "Download.hpp"
 #include "Events.hpp"
 #include "MapRotation.hpp"
+#include "Maps.hpp"
 #include "ModList.hpp"
 #include "Node.hpp"
 #include "Party.hpp"
@@ -185,6 +186,28 @@ namespace Components
     return true;
   }
 
+  std::string Download::
+  GetFilePath (const ClientDownload* d, const ClientDownload::File& f)
+  {
+    return std::format ("{}{}/{}", d->isMap_ ? "usermaps/" : "", d->mod_, f.name);
+  }
+
+  void Download::
+  EndParty (ClientDownload* d, std::string reason)
+  {
+    d->thread_.detach ();
+    d->clear ();
+
+    Scheduler::Once ([reason = std::move (reason)] ()
+    {
+      Dvar::Var ("partyend_reason").set (reason);
+
+      Command::Execute ("closemenu mod_download_popmenu");
+      Command::Execute ("openmenu menu_xboxlive_partyended");
+    },
+    Scheduler::Pipeline::CLIENT);
+  }
+
   bool Download::DownloadFile(ClientDownload* download, unsigned int index)
   {
     if (!download || download->files_.size() <= index) return false;
@@ -193,11 +216,7 @@ namespace Components
 
     assert(file.allowed());
 
-    auto path = download->mod_ + "/" + file.name;
-    if (download->isMap_)
-    {
-      path = "usermaps/" + path;
-    }
+    const auto path = GetFilePath(download, file);
 
     if (Utils::IO::FileExists(path))
     {
@@ -244,7 +263,7 @@ namespace Components
     //    -mod1.iwd
     //    -mod.ff
     //  /-mod2
-    //     ...
+    //   ...
     if (SV_wwwDownload.get<bool>())
     {
       if (!Utils::String::EndsWith(fastHost, "/")) fastHost.append("/");
@@ -400,23 +419,38 @@ namespace Components
     {
       if (download->terminateThread_) return;
 
-      if (!DownloadFile(download, i))
+      if (!DownloadFile(download, static_cast<unsigned int>(i)))
       {
         if (download->terminateThread_) return;
 
-        mod = std::format("Failed to download file: {}!", download->files_[i].name);
-        download->thread_.detach();
-        download->clear();
+        EndParty(download, std::format("Failed to download file: {}!", download->files_[i].name));
+        return;
+      }
+    }
 
-        Scheduler::Once([]
-        {
-          Dvar::Var("partyend_reason").set(mod);
-          mod.clear();
+    // Mods and user maps are usually built for x86, so convert their zones
+    // now, while the download menu is up, and not once they load (see
+    // ZoneConvert). Note that this includes the zones that were here before
+    // the download, since these may not be converted yet.
+    //
+    for (const auto& file : download->files_)
+    {
+      if (download->terminateThread_) return;
 
-          Command::Execute("closemenu mod_download_popmenu");
-          Command::Execute("openmenu menu_xboxlive_partyended");
-        }, Scheduler::Pipeline::CLIENT);
+      if (!file.name.ends_with(".ff")) continue;
 
+      Scheduler::Once([name = file.name]
+      {
+        UIDlProgress.set(std::format("Converting {}", name));
+      }, Scheduler::Pipeline::MAIN);
+
+      if (const auto error = ZoneConvert::UpdateUserZone(GetFilePath(download, file)))
+      {
+        if (download->terminateThread_) return;
+
+        Logger::PrintError(Game::CON_CHANNEL_ERROR, "{}\n", *error);
+
+        EndParty(download, std::format("Failed to convert file: {}!", file.name));
         return;
       }
     }
@@ -488,7 +522,7 @@ namespace Components
 
       static std::uint32_t dlIndex, dlSize, dlProgress;
       dlIndex = fDownload->index + 1;
-      dlSize = fDownload->download->files_.size();
+      dlSize = static_cast<std::uint32_t>(fDownload->download->files_.size());
       dlProgress = static_cast<std::uint32_t>(progress);
 
       framePushed = true;
@@ -641,7 +675,7 @@ namespace Components
         if (Game::svs_clients[i].header.state < Game::CS_ACTIVE) continue;
         if (!Game::svs_clients[i].gentity || !Game::svs_clients[i].gentity->client) continue;
 
-        playerInfo["score"] = Game::SV_GameClientNum_Score(i);
+        playerInfo["score"] = Game::SV_GameClientNum_Score(static_cast<int>(i));
         playerInfo["ping"] = Game::svs_clients[i].ping;
         playerInfo["name"] = Game::svs_clients[i].name;
         playerInfo["test_client"] = Game::svs_clients[i].bIsTestClient;
@@ -649,7 +683,7 @@ namespace Components
       else
       {
         // Score and ping are irrelevant
-        const auto* name = Game::PartyHost_GetMemberName(Game::g_lobbyData, i);
+        const auto* name = Game::PartyHost_GetMemberName(Game::g_lobbyData, static_cast<int>(i));
         if (!name || !*name) continue;
 
         playerInfo["name"] = name;
@@ -938,8 +972,8 @@ namespace Components
   Download::Download()
   {
     AssertSize(Game::va_info_t, 0x804);
-    AssertSize(jmp_buf, 0x40);
-    AssertSize(Game::TraceThreadInfo, 0x8);
+    AssertSize(jmp_buf, 0x100);
+    AssertSize(Game::TraceThreadInfo, 0x10);
 
     if (Dedicated::IsEnabled())
     {

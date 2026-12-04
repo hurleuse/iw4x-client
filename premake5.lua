@@ -4,7 +4,7 @@
 --
 --   tools\premake5 vs2022
 --
--- Note that the third-party libraries come from the submodules in deps/,
+-- Note that the third-party libraries come from the submodules in upstream/,
 -- which generate.bat and generate-linux.sh fetch first.
 --
 local module_directory = path.join (_MAIN_SCRIPT_DIR, "premake")
@@ -21,10 +21,23 @@ local mingw = _OPTIONS["mingw"]
 local build_directory = path.join (_MAIN_SCRIPT_DIR, "build", mingw and "mingw" or "")
 local generated_directory = path.join (build_directory, "src")
 
+-- Return the path to a bundled Linux tool, relative to the build directory.
+-- If the host cannot run the bundled tools, then return the tool's name, in
+-- which case make searches for it in PATH.
+--
+local function bundled_tool (name)
+  if os.host () == "linux" and os.hostarch () == "x86_64" then
+    return path.getrelative (build_directory,
+                             path.join (_MAIN_SCRIPT_DIR, "tools/linux", name))
+  end
+
+  return name
+end
+
 newoption
 {
   trigger     = "mingw",
-  description = "Generate a 32-bit MinGW-w64 GNU Make build"
+  description = "Generate a 64-bit MinGW-w64 GNU Make build"
 }
 
 newoption
@@ -83,7 +96,7 @@ newaction
 newaction
 {
   trigger     = "generate-buildinfo",
-  description = "Generate the build information headers (version.h, etc)",
+  description = "Generate the build information header (version.hpp)",
 
   execute = function ()
     local r = revision.load (_MAIN_SCRIPT_DIR)
@@ -109,17 +122,22 @@ if mingw and _OPTIONS["copy-to"] then
 end
 
 if mingw then
-  -- Premake adds /usr/lib32 for x86 GCC, which is a host directory and
+  -- Premake adds /usr/lib64 for x86_64 GCC, which is a host directory and
   -- should not be searched when cross-compiling with MinGW.
   --
-  premake.override (premake.tools.gcc.libraryDirectories.architecture, "x86",
+  premake.override (premake.tools.gcc.libraryDirectories.architecture,
+                    "x86_64",
                     function () return {} end)
 end
 
 -- Load the third-party targets.
 --
-local targets = target_set.new (path.join (_MAIN_SCRIPT_DIR, "deps"))
-targets:load (path.join (_MAIN_SCRIPT_DIR, "deps/premake"))
+-- Note that we skip iw4-open-formats: it describes 32-bit asset structures
+-- and only zone tools use it (see below).
+--
+local targets = target_set.new (path.join (_MAIN_SCRIPT_DIR, "upstream"))
+targets:load (path.join (_MAIN_SCRIPT_DIR, "upstream/premake"),
+              {"iw4-open-formats"})
 
 workspace "iw4x"
   location (build_directory)
@@ -127,22 +145,18 @@ workspace "iw4x"
   targetdir "%{wks.location}/bin/%{cfg.platform}/%{cfg.buildcfg}"
   startproject "iw4x"
 
-  -- The game is a 32-bit Windows executable, so this is the only platform.
+  -- The game is a 64-bit Windows executable, so this is the only platform.
   --
   configurations {"Debug", "Release"}
-  platforms {"Win32"}
-  architecture "x86"
+  platforms {"x64"}
+  architecture "x86_64"
   systemversion "latest"
 
   if mingw then
     system "windows"
     toolset "gcc"
-    gccprefix "i686-w64-mingw32-"
+    gccprefix "x86_64-w64-mingw32-"
     makesettings {".DELETE_ON_ERROR:"}
-    -- Callbacks may enter with a four-byte aligned stack, so
-    -- realign it on entry to functions compiled by GCC.
-    --
-    buildoptions {"-mstackrealign"}
     omitframepointer "Off"
     linkoptions {"-static"}
   end
@@ -198,7 +212,11 @@ workspace "iw4x"
     omitframepointer "Off"
     rtti "Off"
     defines {"NDEBUG"}
-    -- GCC can fail during LTO when linking the 32-bit MinGW DLL.
+
+    -- GCC failed during LTO when linking the 32-bit MinGW DLL.
+    --
+    -- @@ See if it links the 64-bit one.
+    --
     if not mingw then
       linktimeoptimization "On"
       linkoptions {"/IGNORE:4702"}
@@ -214,7 +232,7 @@ project "iw4x"
   end
 
   -- Link the Windows libraries that the client uses. Note that d3dx9 comes
-  -- from the DirectX SDK with Visual Studio (see deps/premake/dxsdk.lua)
+  -- from the DirectX SDK with Visual Studio (see upstream/premake/dxsdk.lua)
   -- and from MinGW-w64 itself otherwise.
   --
   links
@@ -252,6 +270,64 @@ project "iw4x"
     "src/**.asm"
   }
 
+  -- Zone tools.
+  --
+  -- These read and write 32-bit IW4x zones. On x64 we load the stock
+  -- zones in place and ZoneConvert converts IW4x's own with OpenAssetTools
+  -- instead. Note that Zones and ModelSurfs only load what zone tools
+  -- produce.
+  --
+  removefiles
+  {
+    "src/Components/Modules/AssetInterfaces/**",
+    "src/Components/Modules/ModelSurfs.*",
+    "src/Components/Modules/ZoneBuilder.*",
+    "src/Components/Modules/Zones.*"
+  }
+
+  -- Steam friends.
+  --
+  -- Friends talks to the Steam client through the Steam proxy, which the
+  -- x64 build doesn't have, and so there is nothing for it to do.
+  --
+  removefiles
+  {
+    "src/Components/Modules/Friends.*"
+  }
+
+  -- OpenAssetTools shim.
+  --
+  -- The shim between OpenAssetTools and the client is C++23 like the rest
+  -- of OAT, and so the oat library builds it (see upstream/premake/oat.lua).
+  --
+  removefiles
+  {
+    "src/Components/Modules/OAT/Shim.cpp"
+  }
+
+  -- WineD3D mapping budget.
+  --
+  -- WineD3D raises the 128 MiB buffer mapping budget that wined3d keeps in
+  -- a 32-bit process. A 64-bit wined3d has no such budget, and so nothing
+  -- for it to raise.
+  --
+  removefiles
+  {
+    "src/Components/Modules/WineD3D.*"
+  }
+
+  -- BotLib precompiler.
+  --
+  -- We leave the precompiler of the BotLib scripts out of the x64 build,
+  -- since x64 compiles the game's precompiler out. The two directives it
+  -- adds for the menus are in the OAT shim instead (see
+  -- RewriteElifdef() in src/Components/Modules/OAT/Shim.cpp).
+  --
+  removefiles
+  {
+    "src/Components/Modules/BotLib/**",
+  }
+
   -- Assemble the assembly sources with ml directly instead of through the
   -- MASM build customization, for two reasons. Firstly, the customization
   -- names the object after the file name without the extension, so Foo.asm
@@ -259,14 +335,10 @@ project "iw4x"
   -- XamlTaskFactory, which MSBuild under Wine doesn't have.
   --
   -- We also prefix the object name with the name of the source directory
-  -- since the objects all go into the same directory and, for example,
-  -- Game/FileSystem.asm and Components/Modules/FileSystem.asm would
-  -- otherwise both produce FileSystem.asm.obj.
+  -- since the objects all go into the same directory and two assembly
+  -- sources with the same name would otherwise produce the same object.
   --
-  -- Note that we assemble with SafeSEH (/safeseh): without it the linker
-  -- silently omits the table of safe exception handlers from the image as
-  -- soon as one object lacks the marking. The custom build step passes its
-  -- .obj outputs to the linker.
+  -- Note that the custom build step passes its outputs to the linker.
   --
   local asm_object = "%{cfg.objdir}/%{file.directory:match ('[^/]+$')}." ..
                      "%{file.basename}.asm." .. (mingw and "o" or "obj")
@@ -277,12 +349,12 @@ project "iw4x"
     if mingw then
       buildcommands
       {
-        '"$(UASM)" -q -coff -Fo"' .. asm_object .. '" "%{file.relpath}"'
+        '"$(UASM)" -q -win64 -Fo"' .. asm_object .. '" "%{file.relpath}"'
       }
     else
       buildcommands
       {
-        "ml.exe /nologo /c /safeseh /Zi /W3 /WX " ..
+        "ml64.exe /nologo /c /Zi /W3 /WX " ..
         "/Fo\"" .. asm_object .. "\" \"%{file.relpath}\""
       }
     end
@@ -291,7 +363,7 @@ project "iw4x"
 
   filter {}
 
-  -- We put the generated directory first so that its version.h takes
+  -- We put the generated directory first so that its version.hpp takes
   -- precedence over the one generate-linux.sh writes into the source tree.
   --
   includedirs
@@ -304,7 +376,7 @@ project "iw4x"
   -- Visual Studio resource editor needs to open Resource.rc.
   --
   if mingw then
-    makesettings {"UASM ?= uasm"}
+    makesettings {"UASM ?= " .. bundled_tool ("uasm")}
 
     -- Note that windres doesn't recognize -isystem, so we only pass it the
     -- -I directories, which are the ones the resource script includes from.
@@ -319,7 +391,6 @@ project "iw4x"
       }
       buildinputs
       {
-        path.join (generated_directory, "version.h"),
         path.join (generated_directory, "version.hpp"),
         "src/iw4x.manifest"
       }
@@ -375,11 +446,11 @@ project "iw4x"
     "discord-rpc",
     "fonts",
     "gsl",
-    "iw4-open-formats",
     "json",
     "libtomcrypt",
     "libtommath",
     "mongoose",
+    "oat",
     "pdcurses",
     "protobuf",
     "rapidjson",
@@ -387,7 +458,6 @@ project "iw4x"
     "sqlite",
     "stb",
     "tracy",
-    "udis86",
     "zlib"
   }
 
@@ -416,7 +486,7 @@ project "iw4x"
         ".DEFAULT_GOAL := all",
         "prebuild: src/version.hpp",
         ".PHONY: force-buildinfo",
-        "src/version.h src/version.hpp &: force-buildinfo",
+        "src/version.hpp: force-buildinfo",
         "\t$(SILENT) " .. command
       }
     else
@@ -463,12 +533,19 @@ group ""
 -- Compile the client messages (src/Proto/*.proto) into the generated
 -- directory, where the client includes them from as <proto/...>.
 --
--- Note that the rule runs in the protobuf project (see deps/premake/
+-- Note that the rule runs in the protobuf project (see upstream/premake/
 -- protobuf.lua), which lives in the build directory like every project.
 --
 if mingw then
   project "protobuf"
-    makesettings {"PROTOC ?= protoc", ".DEFAULT_GOAL := all"}
+
+    -- Note that the protoc version has to match the Protobuf runtime.
+    --
+    makesettings
+    {
+      "PROTOC ?= " .. bundled_tool ("protoc"),
+      ".DEFAULT_GOAL := all"
+    }
 
     local proto_directory = path.join (_MAIN_SCRIPT_DIR, "src/Proto")
     local output_directory = path.join (generated_directory, "proto")

@@ -3,6 +3,7 @@
 
 #include "Discovery.hpp"
 #include "Events.hpp"
+#include "Maps.hpp"
 #include "Node.hpp"
 #include "Party.hpp"
 #include "ServerList.hpp"
@@ -35,6 +36,37 @@ namespace Components
                   LocalizedToastText("MPUI_SERVER_BROWSER_TOAST", "Server Browser"),
                   LocalizedToastText(key, fallback),
                   3000);
+    }
+
+    // Chinese hostnames come in GBK, which IW4 can't draw: it takes each
+    // byte for a Windows-1252 character, so the name turns into a row of
+    // accented Latin letters. So we don't list such servers.
+    //
+    // GBK puts the common Chinese characters in byte pairs, the first byte
+    // in 0xB0-0xF7 and the second in 0xA1-0xFE. A Latin-1 name has its
+    // accented letters next to ASCII ones, so two such pairs are enough to
+    // tell. Note that a Cyrillic name in Windows-1251 pairs up the same way,
+    // and IW4 turns it into Latin letters too.
+    //
+    bool IsChineseHostname(const std::string& hostname)
+    {
+      std::size_t pairs (0);
+
+      for (std::size_t i (0); i + 1 < hostname.size(); ++i)
+      {
+        const auto lead (static_cast<unsigned char>(hostname[i]));
+        const auto trail (static_cast<unsigned char>(hostname[i + 1]));
+
+        if (lead >= 0xB0 && lead <= 0xF7 && trail >= 0xA1 && trail <= 0xFE)
+        {
+          if (++pairs == 2)
+            return true;
+
+          ++i;
+        }
+      }
+
+      return false;
     }
   }
 
@@ -96,7 +128,7 @@ namespace Components
 
   unsigned int ServerList::GetServerCount()
   {
-    return VisibleList.size();
+    return static_cast<unsigned int>(VisibleList.size());
   }
 
   const char* ServerList::GetServerText(unsigned int index, int column)
@@ -139,6 +171,11 @@ namespace Components
 
     case Column::Hostname:
     {
+      if (!sorting && !Dvar::Var("ui_browserShowColors").get<bool>())
+      {
+        return Utils::String::VA("%s", TextRenderer::StripColors(server->hostname).data());
+      }
+
       return server->hostname.data();
     }
 
@@ -366,6 +403,9 @@ namespace Components
 
       // Filter by server name
       if (!MatchesFilter(serverInfo->hostname)) continue;
+
+      // Filter servers with Chinese names (see IsChineseHostname())
+      if (IsChineseHostname(serverInfo->hostname)) continue;
 
       VisibleList.push_back(i);
     }
@@ -710,11 +750,13 @@ namespace Components
     }
   }
 
-  void ServerList::LoadServerCache()
+  std::vector<ServerList::ServerInfo> ServerList::LoadServerCache()
   {
+    std::vector<ServerInfo> r;
+
     std::string cache (Utils::IO::ReadFile (ServerCacheFile));
     if (cache.empty ())
-      return;
+      return r;
 
     nlohmann::json root;
     try
@@ -730,7 +772,7 @@ namespace Components
       // Treat malformed cache data as non-fatal. The cache is simply ignored
       // and a fresh list will be constructed via the normal discovery path.
       //
-      return;
+      return r;
     }
 
     if (!root.is_object () ||
@@ -741,14 +783,10 @@ namespace Components
 
       // non-fatal. (see above)
       //
-      return;
+      return r;
     }
 
     const auto& servers = root["servers"];
-
-    // Always load cache into OnlineList, not the current view's list
-    //
-    auto* list = &OnlineList;
 
     Logger::Print ("loading {} cached servers...\n", servers.size ());
 
@@ -784,8 +822,7 @@ namespace Components
         std::hash<ServerInfo> h;
         s.hash = h (s);
 
-        if (!IsServerDuplicate (list, s))
-          list->push_back (s);
+        r.push_back (std::move (s));
       }
       catch (const std::exception& e)
       {
@@ -795,12 +832,24 @@ namespace Components
       }
     }
 
+    return r;
+  }
+
+  void ServerList::InsertCachedServers(const std::vector<ServerInfo>& servers)
+  {
+    // Always load cache into OnlineList, not the current view's list
+    //
+    auto* list = &OnlineList;
+
+    for (const ServerInfo& s : servers)
+    {
+      if (!IsServerDuplicate (list, s))
+        list->push_back (s);
+    }
+
     // Recompute visibility after population.
     //
-    Scheduler::Once([]()
-    {
-      RefreshVisibleListInternal(UIScript::Token(), nullptr);
-    }, Scheduler::Pipeline::CLIENT);
+    RefreshVisibleListInternal(UIScript::Token(), nullptr);
 
     Logger::Print ("loaded {} servers from cache\n", list->size ());
   }
@@ -1554,10 +1603,12 @@ namespace Components
 
         Dvar::Register<const char*>("ui_serverFilter", "",
           Game::DVAR_NONE, "Filter the server browser by server name");
+        Dvar::Register<bool>("ui_browserShowColors", true,
+          Game::DVAR_ARCHIVE, "Show server name colors in the server browser");
       });
 
     // Fix ui_netsource dvar
-    Utils::Hook::Nop(0x4CDEEC, 5); // Don't reset the netsource when gametypes aren't loaded
+    Utils::Hook::Nop(0x14026EF7C, 5); // Don't reset the netsource when gametypes aren't loaded
 
     Localization::Set("MPUI_SERVERQUERIED", "Servers: 0\nPlayers: 0 (0)");
 
@@ -1606,9 +1657,14 @@ namespace Components
       });
 
     // Set default masterServerName + port and save it
-    Utils::Hook::Set<const char*>(0x60AD92, "dp.iw4x.io");
-    Utils::Hook::Set<std::uint8_t>(0x60AD90, Game::DVAR_NONE); // masterServerName
-    Utils::Hook::Set<std::uint8_t>(0x60ADC6, Game::DVAR_NONE); // masterPort
+    //
+    // Note that on x64 the flags of masterServerName come from the 8-bit
+    // displacement of a 'lea r8d, [rdi+4]' with rdi zero, while those of
+    // masterPort come from the 32-bit stack argument of its registration.
+    //
+    Utils::Hook::PlaceString(0x1401F4961, 7, 0x14038B428, "dp.iw4x.io");
+    Utils::Hook::Set<std::uint8_t>(0x1401F4960, Game::DVAR_NONE); // masterServerName
+    Utils::Hook::Set<std::int32_t>(0x1401F49C5, Game::DVAR_NONE); // masterPort
 
     // Add server list feeder
     UIFeeder::Add(2.0f, GetServerCount, GetServerText, SelectServer);
@@ -1641,9 +1697,14 @@ namespace Components
 
         std::jthread([]()
         {
-          LoadServerCache();
-          Scheduler::Once([]()
+          // Insert the servers on the main thread since it may be drawing the
+          // list, in which case growing OnlineList here would free the entry
+          // that it is reading.
+          //
+          Scheduler::Once([servers = LoadServerCache()]()
           {
+            InsertCachedServers(servers);
+
             {
               std::lock_guard _(RefreshContainer.mutex);
               RefreshContainer.loadingCache = false;

@@ -1,110 +1,82 @@
-.686
-.model flat, C
 option casemap:none
 
 EXTERN Maps_RotateConnectionState:DWORD
 
 EXTERN Maps_GetWorldData:PROC
 EXTERN Maps_TriggerReconnectForMap:PROC
-EXTERN Maps_PrepareUsermap:PROC
-EXTERN Maps_HideModel:PROC
+
+.data
+
+Maps_RotateCheckReturn DQ 1400F9FB8h
 
 .code
 
-Maps_GetWorldDataStub PROC
-  push    eax
-  pushad
+Maps_GetWorldDataStub PROC FRAME
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  call    Maps_GetWorldData
+  call        Maps_GetWorldData
+  add         rsp, 28h
 
-  mov     [esp+20h], eax
-  popad
-  pop     eax
-
+  mov         rcx, rax
   ret
 Maps_GetWorldDataStub ENDP
 
 Maps_SetConnectedStub PROC
-  push    eax
-  mov     eax, dword ptr [esi+0B2C540h]
-  mov     Maps_RotateConnectionState, eax
-  pop     eax
+  mov         eax, dword ptr [rcx+rbx+6CCB78h]
+  mov         Maps_RotateConnectionState, eax
 
-  mov     dword ptr [esi+0B2C540h], 5
+  mov         dword ptr [rcx+rbx+6CCB78h], 5
   ret
 Maps_SetConnectedStub ENDP
 
 Maps_RequestStatsStub PROC
-  mov     eax, dword ptr ds:[0B2C540h]
-  cmp     eax, 6
-  je      skip
-  cmp     eax, 5
-  jl      skip
+  mov         rax, 1406CCB78h
+  mov         eax, dword ptr [rax]
+  cmp         eax, 6
+  je          skip
+  cmp         eax, 5
+  jl          skip
 
-  push    5AA94Ch
-  ret
+  mov         rax, 1400FA0A4h
+  jmp         rax
 
 skip:
-  push    5AA9A9h
-  ret
+  mov         rax, 1400FA0FBh
+  jmp         rax
 Maps_RequestStatsStub ENDP
 
-Maps_RotateCheckStub PROC
-  push    eax
-  pushad
+Maps_RotateCheckStub PROC FRAME
+  push        qword ptr [Maps_RotateCheckReturn]
+  push        rax
+ .pushreg     rax
+  sub         rsp, 20h
+ .allocstack  20h
+ .endprolog
 
-  push    dword ptr [esp+28h]
-  push    ebp
-  call    Maps_TriggerReconnectForMap
-  add     esp, 8h
+  mov         rcx, r12
+  lea         rdx, [rbp-30h]
+  call        Maps_TriggerReconnectForMap
 
-  mov     [esp+20h], eax
+  add         rsp, 20h
+  mov         ecx, eax
+  pop         rax
+  lea         rsp, [rsp+8]
 
-  popad
-  pop     eax
+  test        ecx, ecx
+  jnz         skipRotation
 
-  test    eax, eax
-  jnz     skipRotation
+  xor         ecx, ecx
+  mov         rdx, 1406CC028h
+  mov         byte ptr [rdx], 1
 
-  push    487C50h
+  mov         rdx, 1400F9FB8h
+  jmp         rdx
 
 skipRotation:
-  ret
+  mov         rdx, 1400F96F3h
+  jmp         rdx
 Maps_RotateCheckStub ENDP
-
-Maps_SpawnServerStub PROC
-  pushad
-
-  push    dword ptr [esp+24h]
-  call    Maps_PrepareUsermap
-  pop     eax
-
-  popad
-
-  push    4A7120h
-  ret
-Maps_SpawnServerStub ENDP
-
-Maps_LoadMapLoadscreenStub PROC
-  pushad
-
-  push    dword ptr [esp+24h]
-  call    Maps_PrepareUsermap
-  pop     eax
-
-  popad
-
-  push    4D8030h
-  ret
-Maps_LoadMapLoadscreenStub ENDP
-
-Maps_HideModelStub PROC
-  pushad
-  call    Maps_HideModel
-  popad
-
-  push    541E40h
-  ret
-Maps_HideModelStub ENDP
 
 END

@@ -1,30 +1,33 @@
-.686
-.model flat, C
 option casemap:none
 
 EXTERN ScriptPatches_RemoveRefToObject_Bad:PROC
+EXTERN ScriptPatches_MT_AllocIndex_Failed:PROC
 
 .code
 
-ScriptPatches_RemoveRefToObject_Stub PROC
-  mov     eax, [esp+4h]
-  cmp     eax, 9002h
-  jae     bad
+ScriptPatches_RemoveRefToObject_Stub PROC FRAME
+  cmp         ecx, 9002h
+  jae         bad
 
-  push    esi
-  push    edi
-  mov     edi, [esp+0Ch]
+  mov         [rsp+8h], rbx
 
-  push    437196h
-  ret
+  mov         rax, 1402233A5h
+  jmp         rax
 
 bad:
-  push    dword ptr [esp]
-  push    eax
-  call    ScriptPatches_RemoveRefToObject_Bad
+  mov         rdx, [rsp]
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  add     esp, 8h
+  call        ScriptPatches_RemoveRefToObject_Bad
+  add         rsp, 28h
   ret
 ScriptPatches_RemoveRefToObject_Stub ENDP
+
+ScriptPatches_MT_AllocIndex_Stub PROC
+  mov         ecx, r13d
+  jmp         ScriptPatches_MT_AllocIndex_Failed
+ScriptPatches_MT_AllocIndex_Stub ENDP
 
 END

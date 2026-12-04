@@ -1,64 +1,73 @@
-.686
-.model flat, C
 option casemap:none
 
 EXTERN Chat_SendChat:BYTE
 
 EXTERN Chat_EvaluateSay:PROC
-EXTERN Chat_CG_AddToTeamChat:PROC
-EXTERN PlayerName_CleanStrStub:PROC
 
 .code
 
-Chat_PreSayStub PROC
-  mov     eax, [esp+100h+10h]
+Chat_PreSayStub1 PROC FRAME
+  push        rcx
+ .pushreg     rcx
+  sub         rsp, 20h
+ .allocstack  20h
+ .endprolog
 
-  push    eax
-  pushad
+  mov         rcx, rsi
+  mov         rdx, r14
+  mov         r8d, edi
+  call        Chat_EvaluateSay
 
-  push    dword ptr [esp+100h+30h]
-  push    dword ptr [esp+100h+2Ch]
-  push    eax
-  call    Chat_EvaluateSay
-  add     esp, 0Ch
+  add         rsp, 20h
+  pop         rcx
 
-  mov     [esp+20h], eax
-  popad
-  pop     eax
+  mov         rax, 14028A4E0h
+  jmp         rax
+Chat_PreSayStub1 ENDP
 
-  mov     [esp+100h+10h], eax
+Chat_PreSayStub2 PROC FRAME
+  push        rcx
+ .pushreg     rcx
+  sub         rsp, 20h
+ .allocstack  20h
+ .endprolog
 
-  jmp     PlayerName_CleanStrStub
-Chat_PreSayStub ENDP
+  mov         rcx, r15
+  mov         rdx, r14
+  mov         r8d, edi
+  call        Chat_EvaluateSay
 
-Chat_PostSayStub PROC
-  push    eax
+  add         rsp, 20h
+  pop         rcx
 
-  xor     eax, eax
-  mov     al, Chat_SendChat
+  mov         rax, 14028A4E0h
+  jmp         rax
+Chat_PreSayStub2 ENDP
 
-  test    al, al
-  jnz     return
+Chat_PostSayStub1 PROC
+  cmp         Chat_SendChat, 0
+  jz          skip
 
-  pop     eax
+  mov         rax, 141865260h
+  cmp         dword ptr [rax], r13d
+
+  mov         rax, 14019968Ah
+  jmp         rax
+
+skip:
+  mov         rax, 1401998C7h
+  jmp         rax
+Chat_PostSayStub1 ENDP
+
+Chat_PostSayStub2 PROC
+  cmp         Chat_SendChat, 0
+  jz          skip
+
+  mov         rax, 140199D00h
+  jmp         rax
+
+skip:
   ret
-
-return:
-  pop     eax
-
-  push    5DF620h
-  ret
-Chat_PostSayStub ENDP
-
-Chat_CG_AddToTeamChat_Stub PROC
-  pushad
-
-  push    ecx
-  call    Chat_CG_AddToTeamChat
-  add     esp, 4h
-
-  popad
-  ret
-Chat_CG_AddToTeamChat_Stub ENDP
+Chat_PostSayStub2 ENDP
 
 END

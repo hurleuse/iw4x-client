@@ -1,5 +1,3 @@
-.686
-.model flat, C
 option casemap:none
 
 EXTERN Window_IsNoBorder:PROC
@@ -12,16 +10,22 @@ WS_MINIMIZEBOX equ 20000h
 
 .code
 
-Window_StyleHookStub PROC
-  call    Window_IsNoBorder
-  test    al, al
-  jz      setBorder
+Window_StyleHookStub PROC FRAME
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  mov     ebp, WS_VISIBLE OR WS_POPUP
+  call        Window_IsNoBorder
+  add         rsp, 28h
+
+  test        al, al
+  jz          setBorder
+
+  mov         edi, WS_VISIBLE OR WS_POPUP
   ret
 
 setBorder:
-  mov     ebp, WS_VISIBLE OR WS_SYSMENU OR WS_CAPTION OR WS_MINIMIZEBOX
+  mov         edi, WS_VISIBLE OR WS_SYSMENU OR WS_CAPTION OR WS_MINIMIZEBOX
   ret
 Window_StyleHookStub ENDP
 

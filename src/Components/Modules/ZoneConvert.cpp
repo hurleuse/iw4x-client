@@ -184,6 +184,13 @@ namespace zone
     const size_t asset_lists_size (32);
     const size_t wanted_size (size_header_size + asset_lists_size);
 
+    // A zone builder puts a rawfile by the zone's name into every fastfile it
+    // writes, so a fastfile with nothing else in it, and nothing in that
+    // rawfile, is an empty one. To tell we need a few more bytes: up to the
+    // rawfile's length (see probe()).
+    //
+    const size_t empty_size (size_header_size + 36);
+
     // Determine which of the two layouts a fastfile uses.
     //
     // Be conservative here. This is called on files we discover in the
@@ -193,9 +200,16 @@ namespace zone
     // fastfiles we understand. The caller can then decide whether that
     // matters in its particular walk.
     //
+    // If empty is not NULL, then also say whether the fastfile has nothing in
+    // it. We can only tell for a fastfile whose stream we look into, so false
+    // also means that we don't know.
+    //
     optional<arch>
-    probe (const fs::path& f)
+    probe (const fs::path& f, bool* empty = nullptr)
     {
+      if (empty != nullptr)
+        *empty = false;
+
       ifstream is (f, ios::binary);
 
       if (!is.is_open ())
@@ -344,7 +358,7 @@ namespace zone
         return out;
       };
 
-      optional<string> p (inflate_head (m->payload, wanted_size));
+      optional<string> p (inflate_head (m->payload, empty_size));
 
       // We need the complete size header and both list records for the
       // test below. A valid deflate prefix that stops earlier is still
@@ -417,6 +431,18 @@ namespace zone
       //
       bool x64 (blank (l + 4, 4)  && stream (count (l), l + 8) &&
                 blank (l + 20, 4) && stream (count (l + 16), l + 24));
+
+      // In the x86 layout the two lists take 16 bytes, and what follows them
+      // (if there are no script strings) is the type and pointer of each
+      // asset and then the assets themselves. So for a fastfile with nothing
+      // but the zone builder's rawfile we have the type at 16 and the
+      // rawfile's name, compressed length, and length at 24.
+      //
+      if (empty != nullptr && !x64 && p->size () >= empty_size)
+        *empty = count (l) == 0                              &&
+                 count (l + 8) == 1                          &&
+                 count (l + 16) == Game::ASSET_TYPE_RAWFILE &&
+                 count (l + 32) == 0;
 
       return x64 ? arch::x64 : arch::x86;
     }
@@ -533,16 +559,26 @@ namespace zone
     // probing every stock localized fastfile on every start, but that is
     // only a few bytes each.
     //
+    // There is also the order in which the game looks for a fastfile: first
+    // in patch, then in dlc, and only then in the directory of its language
+    // (see FastFiles). So a fastfile in patch hides one by the same name in
+    // dlc, and so on, which is why we keep these two in that order here and
+    // mark them (see plan_conversion()).
+    //
     struct group_type
     {
       const char* name;
       bool (*shared) (const string&); // NULL if none of it is shared.
+      bool hides = false;             // Looked in before the groups below.
     };
 
+    // Note that we keep the zonebuilder directory until the rawfiles and the
+    // launcher stop installing it.
+    //
     const group_type own_groups[] = {
       {"zonebuilder", nullptr},
-      {"patch",       nullptr},
-      {"dlc",         &official_dlc},
+      {"patch",       nullptr,       true},
+      {"dlc",         &official_dlc, true},
       {"english",     nullptr},
       {"french",      nullptr},
       {"german",      nullptr},
@@ -713,13 +749,34 @@ namespace zone
       }
     }
 
-    // Then IW4x's own fastfiles. The x86 game moves them under source_root
-    // from the groups the launcher installs them into, so an installation it
-    // hasn't started on yet still has them in the groups. So we look in both
-    // places and convert each into the same group under converted_root.
+    // Whether f, a fastfile in one of the groups, is a leftover that its copy
+    // under source_root (s) has replaced.
     //
-    // A fastfile can again be in both places, in which case the one in the
-    // group is the copy installed later and so the one we convert.
+    // The launcher installs IW4x's fastfiles under source_root and keeps only
+    // those current, so a copy that an earlier install left in the group is
+    // the older one.
+    //
+    // Steam's fastfiles are not leftovers. Its map packs in dlc we know by
+    // name, the stock fastfiles in the language directories by their x64
+    // layout (the copy under source_root is then the x86 game's).
+    //
+    bool
+    leftover (const group_type& g, const fs::path& f, const fs::path& s)
+    {
+      if (g.shared != nullptr && g.shared (f.filename ().generic_string ()))
+        return false;
+
+      error_code ec;
+      if (!fs::is_regular_file (s, ec))
+        return false;
+
+      return probe (f) != arch::x64;
+    }
+
+    // Then IW4x's own fastfiles. These can be under source_root and in the
+    // groups (see leftover()), so we look in both places and convert each
+    // into the same group under converted_root. If a fastfile is in both,
+    // then the one in the group is a leftover and we convert the other.
     //
     // Steam's map packs in dlc are a little different. With the current game
     // they are in the x64 layout and the game reads them where Steam put
@@ -745,11 +802,19 @@ namespace zone
              "of the conversion instead of {}",
              r, conversion_revision);
 
+      // The fastfiles that the groups so far hide from the ones that follow
+      // (see group_type).
+      //
+      set<string> hidden;
+
       for (const group_type& g: own_groups)
       {
         set<string> seen;
 
-        for (const fs::path& d: {zone_root / g.name, source_root / g.name})
+        const fs::path gd (zone_root / g.name);
+        const fs::path sd (source_root / g.name);
+
+        for (const fs::path& d: {gd, sd})
         {
           if (!fs::is_directory (d))
             continue;
@@ -761,7 +826,25 @@ namespace zone
 
             string n (e.path ().filename ().generic_string ());
 
+            // Skip a leftover. We get to its copy under source_root once we
+            // are done with the group.
+            //
+            if (d == gd && leftover (g, e.path (), sd / n))
+              continue;
+
             if (!seen.insert (n).second)
+              continue;
+
+            // The game never reads a fastfile that an earlier group hides, so
+            // we don't convert it. Note that this is not just to save time.
+            // An installation can have a fastfile here that the x86 game
+            // loads but the converter rejects (one that was edited after it
+            // was signed, say, so its hashes no longer match), and a fastfile
+            // that fails to convert keeps the game from starting. An example
+            // is an oilrig_load left in dlc, which the launcher installs into
+            // patch.
+            //
+            if (hidden.contains (n))
               continue;
 
             // An old IW4x fastfile is something the game would refuse to load
@@ -770,8 +853,26 @@ namespace zone
             if (outdated (e.path ()))
               continue;
 
-            optional<arch> a (probe (e.path ()));
+            bool empty;
+            optional<arch> a (probe (e.path (), &empty));
             fs::path t (converted_root / g.name / n);
+
+            // A fastfile with nothing in it gives the game nothing, but its
+            // converted copy would still hide the fastfile by its name in a
+            // later group. IW4x once installed an empty mp_shipment into
+            // patch, for one, no launcher removed it when the release dropped
+            // it, and it now hides the map in dlc. So we don't convert an
+            // empty fastfile and drop its copy if we made one earlier.
+            //
+            if (empty)
+            {
+              error_code ec;
+
+              if (fs::exists (t, ec))
+                p.push_back ({action::remove, move (t), {}});
+
+              continue;
+            }
 
             // If one of Steam's files is in the x64 layout, then the game
             // reads it in place. That is, unless we converted an x86 version
@@ -795,6 +896,11 @@ namespace zone
             //
             if (a != arch::x86)
               continue;
+
+            // The game finds the converted copy of this one, then.
+            //
+            if (g.hides)
+              hidden.insert (n);
 
             if (redo || stale (e.path (), t))
               p.push_back ({action::convert, e.path (), move (t)});
@@ -1328,12 +1434,11 @@ namespace zone
       R"("{0}" --game IW4 --convert-to IW4MS{3} -o "{1}" "{2}")");
 
     // The models of IW4x's map packs keep their surfaces outside the
-    // fastfile, in models/<name> files inside the iwds. On x86 the
-    // ModelSurfs component loads them at runtime, while on x64 Unlinker
-    // embeds them into the converted fastfile, provided it can find the
-    // iwds. So point it at the directories the launcher installs them
-    // into. Note that Unlinker fails on a search path that does not
-    // exist, so we only pass the ones that do.
+    // fastfile, in models/<name> files inside the iwds. Unlinker embeds
+    // them into the converted fastfile, provided it can find the iwds. So
+    // point it at the directories the launcher installs them into. Note
+    // that Unlinker fails on a search path that does not exist, so we only
+    // pass the ones that do.
     //
     string
     converter_search_paths ()

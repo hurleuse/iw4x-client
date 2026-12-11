@@ -1116,6 +1116,14 @@ namespace Game
     unsigned char array[4];
   };
 
+  struct GfxPointVertex
+  {
+    float xyz[3];
+    GfxColor color;
+  };
+
+  static_assert(sizeof(GfxPointVertex) == 0x10);
+
   union PackedTexCoords
   {
     unsigned int packed;
@@ -7514,7 +7522,7 @@ namespace Game
   {
     HWND hwnd;
     int hz;
-    bool fullscreen;
+    int displayMode; // r_displayMode: 0 fullscreen, 1 windowed (no border), 2 windowed
     int x;
     int y;
     int sceneWidth;
@@ -7523,6 +7531,10 @@ namespace Game
     int displayHeight;
     int aaSamples;
   };
+
+  static_assert(offsetof(GfxWindowParms, displayMode) == 0xC);
+  static_assert(offsetof(GfxWindowParms, displayWidth) == 0x20);
+  static_assert(sizeof(GfxWindowParms) == 0x30);
 
   enum $1FA877C9772E9F0892A93F52A91453E9
   {
@@ -9307,7 +9319,7 @@ namespace Game
     unsigned int displayWidth;
     unsigned int displayHeight;
     unsigned int displayFrequency;
-    int isFullscreen;
+    int displayMode; // as in GfxWindowParms
     float aspectRatioWindow;
     float aspectRatioScenePixel;
     float aspectRatioDisplayPixel;
@@ -9315,6 +9327,10 @@ namespace Game
     unsigned int maxTextureMaps;
     bool deviceSupportsGamma;
   };
+
+  static_assert(offsetof(vidConfig_t, displayMode) == 0x14);
+  static_assert(offsetof(vidConfig_t, aspectRatioWindow) == 0x18);
+  static_assert(sizeof(vidConfig_t) == 0x30);
 
   struct trDebugLine_t
   {

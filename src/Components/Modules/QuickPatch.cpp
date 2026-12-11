@@ -84,6 +84,36 @@ namespace Components
     Utils::Hook::Set<float>(0x148CCA798, r_customAspectRatio.get<float>());
   }
 
+  bool QuickPatch::SetAutoAspectRatio()
+  {
+    // Stock "auto" measures the screen (the monitor in fullscreen, the
+    // window otherwise) and snaps it by n = round(16 * height / width): 10
+    // is 16:10, 11 and up is 4:3, and below 10 is 16:9. Ultrawides land
+    // below 10 (3840x1600 and 3440x1440 give 7, 32:9 gives 5) and got a
+    // stretched 16:9 picture.
+    //
+    // The stub sends only n < 9 here: 16 * height / width < 8.5, so wider
+    // than about 1.88:1. n = 9 is 16:9 itself (1366x768 gives 8.996) and
+    // stays stock.
+    //
+    // These get the game's own width / height, assuming square pixels. In a
+    // window that's what stock measured. In fullscreen it's the mode, so a
+    // 16:9 mode on an ultrawide monitor still gets 16:9.
+    auto* vidConfig = reinterpret_cast<Game::vidConfig_t*>(0x148CCA780);
+    if (!vidConfig->displayWidth || !vidConfig->displayHeight)
+    {
+      // Stock's 16:9, without dividing by zero
+      vidConfig->aspectRatioWindow = 16.0f / 9.0f;
+      return true;
+    }
+
+    vidConfig->aspectRatioWindow = static_cast<float>(vidConfig->displayWidth) / static_cast<float>(vidConfig->displayHeight);
+
+    // The stub passes this in dl to Dvar_SetBool(wideScreen), which stock
+    // sets for 16:10 and 16:9 and clears for 4:3
+    return vidConfig->aspectRatioWindow > 4.0f / 3.0f;
+  }
+
   void QuickPatch::FireWeapon_Hk(Game::gentity_s* ent, int gameTime, int eventParm)
   {
     if (!g_antilag->current.enabled)
@@ -231,6 +261,17 @@ namespace Components
     }
 
     return Game::FX_ImpactMarkCallback(context, pointCount, points, triCount, tris, origin, texCoordAxis);
+  }
+
+  void QuickPatch::FX_ShatterGlassPiece_Hk(Game::FxGlassSystem* system, unsigned int piece, void* a3, void* a4, void* a5)
+  {
+    // Skip the shatter unless the piece is in use (see the patch in the
+    // constructor for why it may not be).
+    //
+    if (piece >= system->pieceWordCount * 32 || (system->isInUse[piece >> 5] & (0x80000000u >> (piece & 31))) == 0)
+      return;
+
+    Utils::Hook::Call<void(Game::FxGlassSystem*, unsigned int, void*, void*, void*)>(0x140141550)(system, piece, a3, a4, a5);
   }
 
   Game::dvar_t* QuickPatch::Dvar_RegisterScoreboardPingText(const char* dvarName, [[maybe_unused]] bool value, [[maybe_unused]] unsigned __int16 flags, const char* description)
@@ -423,9 +464,34 @@ namespace Components
     //
     Utils::Hook::Set<BYTE>(0x1400CFF6A, 0x40);
 
-    // Add ultrawide support
+    // Fix glass free list corruption when the game shatters a piece that is
+    // not there.
+    //
+    // To shatter a piece by its id, the game first culls pieces to make room
+    // and then looks for an in-use piece with that id. It notes whether it
+    // found one but never checks, and the index it passes on comes from an
+    // uninitialized stack slot when it didn't. Since the cull may have just
+    // freed the piece, this probably happens more often on maps with a lot
+    // of glass.
+    //
+    // With a free piece the shatter splits it and then frees it again. That
+    // piece is then on the free list while also in use, so its frame
+    // overwrites the free list link and the next allocation crashes on what
+    // is usually a float bit pattern.
+    //
+    // So we change the 'mov r10d, [rsp+3Ch]' that loads the index into an
+    // 'or r10d, -1', and our hook skips the shatter for a piece that is not
+    // in use.
+    //
+    Utils::Hook::Set<DWORD>(0x14013E6B9, 0xFFCA8341);
+    Utils::Hook::Set<BYTE>(0x14013E6BD, 0x90);
+    Utils::Hook(0x14013E80B, QuickPatch::FX_ShatterGlassPiece_Hk, HOOK_CALL).install()->quick();
+
+    // Add ultrawide support: "custom" uses r_customAspectRatio, and "auto"
+    // no longer turns screens wider than 16:9 into 16:9
     Utils::Hook(0x14002FF75, QuickPatch::Dvar_RegisterAspectRatioDvar, HOOK_CALL).install()->quick();
     Utils::Hook(0x140031E8D, QuickPatch_SetAspectRatio_Stub, HOOK_JUMP).install()->quick();
+    Utils::Hook(0x140031F01, QuickPatch_SetAutoAspectRatio_Stub, HOOK_JUMP).install()->quick();
 
     // Disable fullscreen mode on first launch
     //
@@ -829,11 +895,6 @@ namespace Components
       Game::Cbuf_AddText(0, text.data());
     });
 
-    // Note that on x86 we also have the dumptechsets command, which writes
-    // the shaders and techsets in the x86 zone layout for ZoneBuilder. The
-    // x64 build doesn't have ZoneBuilder.
-    //
-
 #ifdef DEBUG_MAT_LOG
     AssetHandler::OnLoad([](Game::XAssetType type, Game::XAssetHeader asset, const std::string& /*name*/, bool* /*restrict*/)
     {
@@ -894,6 +955,11 @@ namespace Components
 void QuickPatch_SetAspectRatio()
 {
   Components::QuickPatch::SetAspectRatio();
+}
+
+bool QuickPatch_SetAutoAspectRatio()
+{
+  return Components::QuickPatch::SetAutoAspectRatio();
 }
 
 void QuickPatch_CL_KeyEvent_OnEscape()

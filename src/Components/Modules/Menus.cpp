@@ -130,6 +130,48 @@ namespace Components
 
       Game::UI_ClearScissor();
     }
+
+    // Return the index of a dvar enum item's value among the values of its
+    // enum dvar, or 0 if it isn't one of them.
+    //
+    // IW4 expects the item's dvar to hold the index as a number (the video
+    // mode menu, for example, keeps one in ui_r_mode) and only goes by the
+    // names when it doesn't. But it tells the two apart with atoi(), which
+    // returns 0 for a name, and so takes any name for the first value. The
+    // stock menus never store a name, so they don't notice. Our gamepad menus
+    // do, however, since they point the item straight at an enum dvar (say,
+    // aim_curve), whose string is the name. The item then always shows the
+    // first value, and each key press, which steps from this index, sets the
+    // second. So here we only take the string for an index if it's all
+    // digits.
+    //
+    static_assert(offsetof(Game::itemDef_s, dvar) == 0x148);
+    static_assert(offsetof(Game::itemDef_s, typeData) == 0x188);
+
+    int Item_DvarEnum_CurrentIndex_Hk(Game::itemDef_s* item)
+    {
+      const Game::dvar_t* d (Game::Dvar_FindVar(item->typeData.enumDvarName));
+
+      if (d == nullptr || d->type != Game::DVAR_TYPE_ENUM)
+        return 0;
+
+      const Game::enum_limit& e (d->domain.enumeration);
+      const char* v (Game::Dvar_GetVariantString(item->dvar));
+
+      if (*v != '\0' && std::all_of(v, v + std::strlen(v), [] (char c) {return c >= '0' && c <= '9';}))
+      {
+        const int i (std::atoi(v));
+        return i < e.stringCount ? i : 0;
+      }
+
+      for (int i (0); i != e.stringCount; ++i)
+      {
+        if (Game::I_stricmp(v, e.strings[i]) == 0)
+          return i;
+      }
+
+      return 0;
+    }
   }
 
   /// This variable dispenses us from the horror of having a text file in IWD containing the menus we want to load
@@ -910,6 +952,11 @@ namespace Components
     //
     Item_ListBox_PaintTextElem_Original = Utils::Hook::Detour(0x14025F4A0, 5, &Item_ListBox_PaintTextElem_Hk);
 
+    // Show and step a dvar enum item by its value's name as well (see
+    // Item_DvarEnum_CurrentIndex_Hk() for details).
+    //
+    Utils::Hook(0x14025D280, Item_DvarEnum_CurrentIndex_Hk, HOOK_JUMP).install()->quick();
+
     Components::Events::OnCGameInit(ReloadDiskMenus_OnCGameStart);
     Components::Events::AfterUIInit(ReloadDiskMenus_OnUIInitialization);
 
@@ -1002,12 +1049,27 @@ namespace Components
     Add("ui_mp/mod_download_popmenu.menu");
     Add("ui_mp/pc_options_game.menu");
     Add("ui_mp/pc_options_gamepad.menu");
-    Add("ui_mp/pc_options_gamepad_advanced.menu");
+    Add("ui_mp/pc_options_gamepad_device.menu");
+    Add("ui_mp/pc_options_gamepad_layout.menu");
+    Add("ui_mp/pc_options_gamepad_look.menu");
+    Add("ui_mp/pc_options_gamepad_turnrate.menu");
+    Add("ui_mp/pc_options_gamepad_acceleration.menu");
+    Add("ui_mp/pc_options_gamepad_curve.menu");
+    Add("ui_mp/pc_options_gamepad_assist.menu");
     Add("ui_mp/pc_options_gamepad_sticks.menu");
     Add("ui_mp/pc_options_gamepad_triggers.menu");
-    Add("ui_mp/pc_options_gamepad_response.menu");
-    Add("ui_mp/pc_options_gamepad_feedback.menu");
+    Add("ui_mp/pc_options_gamepad_adaptive.menu");
+    Add("ui_mp/pc_options_gamepad_zones.menu");
+    Add("ui_mp/pc_options_gamepad_vibration.menu");
+    Add("ui_mp/pc_options_gamepad_haptics.menu");
+    Add("ui_mp/pc_options_gamepad_lightbar.menu");
     Add("ui_mp/pc_options_gamepad_timing.menu");
+    Add("ui_mp/pc_options_gamepad_menu.menu");
+    Add("ui_mp/pc_options_gamepad_pick_buttons.menu");
+    Add("ui_mp/pc_options_gamepad_pick_sticks.menu");
+    Add("ui_mp/pc_options_gamepad_pick_prompts.menu");
+    Add("ui_mp/pc_options_gamepad_pick_curve.menu");
+    Add("ui_mp/pc_options_gamepad_restore.menu");
     Add("ui_mp/pc_options_multi.menu");
     Add("ui_mp/popup_customclan.menu");
     Add("ui_mp/popup_customtitle.menu");

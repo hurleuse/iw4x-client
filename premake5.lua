@@ -132,12 +132,8 @@ end
 
 -- Load the third-party targets.
 --
--- Note that we skip iw4-open-formats: it describes 32-bit asset structures
--- and only zone tools use it (see below).
---
 local targets = target_set.new (path.join (_MAIN_SCRIPT_DIR, "upstream"))
-targets:load (path.join (_MAIN_SCRIPT_DIR, "upstream/premake"),
-              {"iw4-open-formats"})
+targets:load (path.join (_MAIN_SCRIPT_DIR, "upstream/premake"))
 
 workspace "iw4x"
   location (build_directory)
@@ -270,31 +266,6 @@ project "iw4x"
     "src/**.asm"
   }
 
-  -- Zone tools.
-  --
-  -- These read and write 32-bit IW4x zones. On x64 we load the stock
-  -- zones in place and ZoneConvert converts IW4x's own with OpenAssetTools
-  -- instead. Note that Zones and ModelSurfs only load what zone tools
-  -- produce.
-  --
-  removefiles
-  {
-    "src/Components/Modules/AssetInterfaces/**",
-    "src/Components/Modules/ModelSurfs.*",
-    "src/Components/Modules/ZoneBuilder.*",
-    "src/Components/Modules/Zones.*"
-  }
-
-  -- Steam friends.
-  --
-  -- Friends talks to the Steam client through the Steam proxy, which the
-  -- x64 build doesn't have, and so there is nothing for it to do.
-  --
-  removefiles
-  {
-    "src/Components/Modules/Friends.*"
-  }
-
   -- OpenAssetTools shim.
   --
   -- The shim between OpenAssetTools and the client is C++23 like the rest
@@ -303,29 +274,6 @@ project "iw4x"
   removefiles
   {
     "src/Components/Modules/OAT/Shim.cpp"
-  }
-
-  -- WineD3D mapping budget.
-  --
-  -- WineD3D raises the 128 MiB buffer mapping budget that wined3d keeps in
-  -- a 32-bit process. A 64-bit wined3d has no such budget, and so nothing
-  -- for it to raise.
-  --
-  removefiles
-  {
-    "src/Components/Modules/WineD3D.*"
-  }
-
-  -- BotLib precompiler.
-  --
-  -- We leave the precompiler of the BotLib scripts out of the x64 build,
-  -- since x64 compiles the game's precompiler out. The two directives it
-  -- adds for the menus are in the OAT shim instead (see
-  -- RewriteElifdef() in src/Components/Modules/OAT/Shim.cpp).
-  --
-  removefiles
-  {
-    "src/Components/Modules/BotLib/**",
   }
 
   -- Assemble the assembly sources with ml directly instead of through the
@@ -456,7 +404,6 @@ project "iw4x"
     "rapidjson",
     "sentry",
     "sqlite",
-    "stb",
     "tracy",
     "zlib"
   }

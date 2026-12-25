@@ -541,9 +541,17 @@ namespace Components
     // grows as needed, and do the same check against it. Note that we compare
     // the paths with I_stricmp(), the same as IW4.
     //
+    // Other iwds don't go in the table (see IsShippedIwd()), since a download
+    // can replace a mod's iwd while the game runs. The table keeps every path
+    // loaded since the game started, so loading the new iwd would then be a
+    // fatal 'IWD modified.', even if the mod was unloaded in between.
+    //
     void
     add_shipped_iwd (const Game::iwd_t& iwd)
     {
+      if (!FileSystem::IsShippedIwd (iwd.iwdBasename))
+        return;
+
       auto i (std::ranges::find_if (
                 shipped_iwds,
                 [&iwd] (const std::string& p)
@@ -557,6 +565,103 @@ namespace Components
       else if (i->checksum != iwd.checksum)
         Game::Sys_Error ("IWD modified.");
     }
+  }
+
+  // Helpers for IsShippedIwd() where iwd names are ASCII, so that we don't go
+  // through the locale.
+  //
+  // Note that Utils::String has helpers along these lines, but none of them
+  // is a good fit here.
+  //
+  namespace
+  {
+    char
+    lcase (char c)
+    {
+      return c >= 'A' && c <= 'Z' ? static_cast<char> (c - 'A' + 'a') : c;
+    }
+
+    bool
+    alpha (char c)
+    {
+      return lcase (c) >= 'a' && lcase (c) <= 'z';
+    }
+
+    bool
+    digit (char c)
+    {
+      return c >= '0' && c <= '9';
+    }
+
+    bool
+    skip (std::string_view n, std::size_t& p, std::string_view l)
+    {
+      if (n.size () - p < l.size ())
+        return false;
+
+      for (std::size_t i (0); i != l.size (); ++i)
+        if (lcase (n[p + i]) != l[i])
+          return false;
+
+      p += l.size ();
+      return true;
+    }
+
+    bool
+    skip_digits (std::string_view n, std::size_t& p)
+    {
+      std::size_t b (p);
+
+      for (; p != n.size () && digit (n[p]); ++p) ;
+
+      return p != b;
+    }
+
+    bool
+    number (std::string_view n, std::size_t p)
+    {
+      return n.size () - p == 2 && digit (n[p]) && digit (n[p + 1]);
+    }
+  }
+
+  bool FileSystem::
+  IsShippedIwd (std::string_view n)
+  {
+    // Note that here and below p is at most the size of n.
+    //
+    std::size_t p (0);
+
+    // localized_<language>_iwNN
+    //
+    // Note that language can itself contain '_', so it's everything up to the
+    // trailing _iwNN.
+    //
+    if (skip (n, p, "localized_"))
+    {
+      if (n.size () - p < 6)
+        return false;
+
+      for (std::size_t e (n.size () - 5); p != e; ++p)
+        if (!alpha (n[p]) && n[p] != '_')
+          return false;
+
+      return skip (n, p, "_iw") && number (n, p);
+    }
+
+    // iw_NN, iw4x_NN and iw_dlc<N>_NN
+    //
+    if (!skip (n, p, "iw"))
+      return false;
+
+    if (skip (n, p, "_dlc"))
+    {
+      if (!skip_digits (n, p) || !skip (n, p, "_"))
+        return false;
+    }
+    else if (!skip (n, p, "4x_") && !skip (n, p, "_"))
+      return false;
+
+    return number (n, p);
   }
 
   const char* FileSystem::Sys_DefaultInstallPath_Hk()
